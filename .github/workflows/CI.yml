@@ -47,11 +47,11 @@ jobs:
           pip install matplotlib numpy==1.20.3 torch==1.9.1
       - name: Use the configured Python for PyCall
         run: echo "PYTHON=$(command -v python)" >> "$GITHUB_ENV"
-      - uses: julia-actions/setup-julia@v2
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
       - name: upload result to release page
