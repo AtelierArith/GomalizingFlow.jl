@@ -352,7 +352,11 @@ end
 
     function loadref()
         config = TOML.parsefile(joinpath(@__DIR__, "assets", "config.toml"))
-        BSON.@load joinpath(@__DIR__, "assets", "trained_model.bson") trained_model
+        # This historical reference contains a Flux.Optimise.ADAM object.
+        # Reconstruct just the model so changes to the unused optimizer type
+        # do not prevent comparing the original weights and biases.
+        checkpoint = BSON.parse(joinpath(@__DIR__, "assets", "trained_model.bson"))
+        trained_model = BSON.raise_recursive(checkpoint[:trained_model], @__MODULE__)
         BSON.@load joinpath(@__DIR__, "assets", "history.bson") history
         return config, trained_model, history
     end
