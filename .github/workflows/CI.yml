@@ -33,7 +33,7 @@ jobs:
           #- '1.9'
           - 'lts'
         os:
-          - ubuntu-latest
+          - ubuntu-22.04
         arch:
           - x64
     steps:
@@ -45,6 +45,8 @@ jobs:
       - name: Install dependencies for Python
         run:
           pip install matplotlib numpy==1.20.3 torch==1.9.1
+      - name: Use the configured Python for PyCall
+        run: echo "PYTHON=$(command -v python)" >> "$GITHUB_ENV"
       - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.version }}
