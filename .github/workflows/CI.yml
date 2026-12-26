@@ -28,32 +28,35 @@ jobs:
       fail-fast: false
       matrix:
         version:
+          - '1'
           #- '1.6'
           #- '1.9'
-          - '1.10'
+          - 'lts'
         os:
-          - ubuntu-latest
+          - ubuntu-22.04
         arch:
           - x64
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v7
       - name: Install python
-        uses: actions/setup-python@v2
+        uses: actions/setup-python@v6
         with:
           python-version: '3.9'
       - name: Install dependencies for Python
         run:
           pip install matplotlib numpy==1.20.3 torch==1.9.1
-      - uses: julia-actions/setup-julia@v2
+      - name: Use the configured Python for PyCall
+        run: echo "PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
       - name: upload result to release page
         uses: ncipollo/release-action@v1
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ matrix.version == '1' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         with:
           allowUpdates: true
           omitBodyDuringUpdate: true

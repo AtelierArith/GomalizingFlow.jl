@@ -34,7 +34,14 @@ function train(hp)
     model, opt, scheduler = if isempty(pretrained)
         model = create_model(hp)
         @info "setup optimiser"
-        opt = eval(Meta.parse("$(hp.tp.opt)($(hp.tp.base_lr))"))
+        # Flux.params and Optimise.update! use the stateful optimisers from
+        # Flux.Optimise. Flux now exports immutable Optimisers.jl rules.
+        optname = Symbol(hp.tp.opt)
+        opt = if isdefined(Flux.Optimise, optname)
+            getproperty(Flux.Optimise, optname)(hp.tp.base_lr)
+        else
+            eval(Meta.parse("$(hp.tp.opt)($(hp.tp.base_lr))"))
+        end
         if !isempty(hp.tp.lr_scheduler)
             # base_lr = hp.tp.base_lr
             scheduler = eval(Meta.parse("$(hp.tp.lr_scheduler)"))

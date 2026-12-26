@@ -340,25 +340,64 @@ end
 end
 
 @testset "training" begin
-    hp = GomalizingFlow.load_hyperparams(joinpath(@__DIR__, "assets", "config.toml"))
+    configpath = joinpath(@__DIR__, "assets", "config.toml")
+    hp = GomalizingFlow.load_hyperparams(configpath)
     GomalizingFlow.train(hp)
 
-    function loadtar()
-        config = TOML.parsefile(joinpath(@__DIR__, "result/config", "config.toml"))
-        BSON.@load joinpath(@__DIR__, "result/config", "trained_model.bson") trained_model
-        BSON.@load joinpath(@__DIR__, "result/config", "history.bson") history
+    function loadresult(dir)
+        config = TOML.parsefile(joinpath(dir, "config.toml"))
+        BSON.@load joinpath(dir, "trained_model.bson") trained_model
+        BSON.@load joinpath(dir, "history.bson") history
         return config, trained_model, history
     end
 
-    function loadref()
-        config = TOML.parsefile(joinpath(@__DIR__, "assets", "config.toml"))
-        BSON.@load joinpath(@__DIR__, "assets", "trained_model.bson") trained_model
+    function legacy_reference(hp)
+        # Only read arrays from the original checkpoint. The old ADAM and
+        # five-parameter Conv types can no longer be constructed by Flux.
+        path = joinpath(@__DIR__, "assets", "trained_model.bson")
+        checkpoint = BSON.parse(path)
+        layers = only(checkpoint[:trained_model][:data])[:data]
+        model = GomalizingFlow.create_model(hp)
+        @test length(layers) == length(model)
+        for (layer, saved) in zip(model, layers)
+            net, mask = saved[:data]
+            layer.mask .= BSON.raise_recursive(mask, @__MODULE__)
+            parts = only(net[:data])[:data]
+            @test length(parts) == length(layer.net)
+            for (part, old) in zip(layer.net, parts)
+                part isa Conv || continue
+                @test old[:type][:name] == ["Flux", "Conv"]
+                # Fields in this fixture are activation, weights, bias, ...
+                part.weight .= BSON.raise_recursive(old[:data][2], @__MODULE__)
+                part.bias .= BSON.raise_recursive(old[:data][3], @__MODULE__)
+            end
+        end
         BSON.@load joinpath(@__DIR__, "assets", "history.bson") history
-        return config, trained_model, history
+        return model, history
     end
 
-    config1, model1, history1 = loadtar()
-    config2, model2, history2 = loadref()
+    config1, model1, history1 = loadresult(hp.result_dir)
+    config2 = TOML.parsefile(configpath)
+    initial = GomalizingFlow.create_model(hp)
+    @test length(model1) == hp.mp.n_layers
+    @test model1[1].net[2].weight != initial[1].net[2].weight
+    @test all(isfinite, history1.logp)
+    @test all(isfinite, history1.logq)
+    @test length(history1.x) >= 8196
+    @test any(history1.accepted) && !all(history1.accepted)
+
+    # Julia 1.11 changed MersenneTwister seeding. Retain the original golden
+    # values on 1.10 and compare two independent seeded runs on newer Julia.
+    model2, history2 = if VERSION < v"1.11"
+        legacy_reference(hp)
+    else
+        mktempdir() do dir
+            repeat_hp = GomalizingFlow.load_hyperparams(configpath; result=dir)
+            GomalizingFlow.train(repeat_hp)
+            _, model, history = loadresult(repeat_hp.result_dir)
+            return model, history
+        end
+    end
 
     delete!(config1["training"], "result")
     delete!(config2["training"], "result")
